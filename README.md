@@ -1,8 +1,6 @@
 # Mijndomein Energie
 
-Contrat dynamique
-
-_Intégration Mijndomein Energie pour Gladys Assistant._
+Dynamic electricity and gas prices of your dynamic contract (Netherlands, cloud).
 
 An external integration for [Gladys Assistant](https://gladysassistant.com), built with the official SDK [`@gladysassistant/integration-sdk`](https://github.com/GladysAssistant/integration-sdk-js) (`^0.16.1`), from the [official JavaScript template](https://github.com/GladysAssistant/integration-template-js).
 

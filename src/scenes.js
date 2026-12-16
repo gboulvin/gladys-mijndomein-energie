@@ -1,41 +1,49 @@
 // -----------------------------------------------------------------------------
-// Scene actions (SDK v0.14+, Gladys 5.1+).
+// Scene actions (manifest `scene_actions`), handled by key and registered by
+// index.js with `gladys.onSceneAction`. Fields arrive resolved and validated;
+// the returned object holds the declared scalar `outputs`.
 //
-// A scene action is an OPERATION a scene author places in a scene, with
-// parameters and a result: "identify this device", "take a snapshot", "clean
-// these rooms". Each one is declared in the manifest `scene_actions` field
-// (key, label, `fields` in the config_schema grammar, scalar `outputs`) and
-// handled here, keyed by that same `key`; index.js registers every entry with
-// `gladys.onSceneAction(key, ...)`.
-//
-// Scene TRIGGERS are the other direction ("this happened"): they are fired by
-// the device that observes the event, see src/devices/motionSensor.js.
-//
-// The rules that matter:
-//   - `fields` arrive RESOLVED: scene variables substituted, defaults applied,
-//     validated by the core; a `"source": "devices"` field is the chosen
-//     device external_id;
-//   - resolve an object of the declared `outputs` (scalars only), readable by
-//     the following actions of the scene, or `undefined` for none. Keys not
-//     declared in the manifest are dropped by the core;
-//   - throwing fails THIS action only: the scene logs it and continues. A
-//     scene action is never a condition: return an output and let the scene
-//     author gate on it;
-//   - never fire a scene event as a consequence of a received action: a scene
-//     bound to that event would loop through the integration.
+// A scene action never fires a scene trigger (it would loop through the
+// integration): the refresh publishes states only.
 // -----------------------------------------------------------------------------
 
 import { createLogger } from '@gladysassistant/integration-sdk';
-import { signalDevice } from './devices/index.js';
+import { describePrices, getFreshPrices, refreshPrices } from './devices/dynamicContract.js';
+import { cheapestWindow, round } from './prices.js';
+import { HOUR_MS } from './time.js';
 
 const logger = createLogger({ name: 'scenes' });
 
 export const SCENE_ACTIONS = {
-  // The ack is awaited under the action's `timeout_seconds` (15 s in the
-  // manifest), counted from the moment the scene reaches the action.
-  async identify_device(gladys, { fields, config }) {
-    logger.info(`Scene action identify_device <- ${fields.device}`);
-    const signalled = await signalDevice(gladys, fields.device, config);
-    return { signalled };
+  async refresh_prices(gladys, { config }) {
+    logger.info('Scene action refresh_prices');
+    const known = await refreshPrices(gladys, config);
+    return {
+      electricity_price: known.now ? round(known.now.price) : null,
+      average_price: known.today?.average ?? null,
+      gas_price: known.gas ? round(known.gas.price) : null,
+    };
+  },
+
+  async find_cheapest_window(gladys, { fields, config }) {
+    logger.info(
+      `Scene action find_cheapest_window <- ${fields.hours} h within ${fields.within_hours} h`,
+    );
+    const now = new Date();
+    // Reuse the prices read by the poll when they are recent enough.
+    const prices = await getFreshPrices(gladys, config, HOUR_MS, now);
+    const window = cheapestWindow(prices.electricity, fields.hours, fields.within_hours, now);
+    if (!window) {
+      return { found: false, start: '', starts_in_minutes: null, average_price: null };
+    }
+    const known = describePrices(prices, now);
+    return {
+      found: true,
+      start: window.start.toISOString(),
+      starts_in_minutes: Math.max(0, Math.round((window.start.getTime() - now.getTime()) / 60_000)),
+      average_price: window.average,
+      // The average of the day tells whether the window is worth it.
+      saving_vs_now: known.now ? round(known.now.price - window.average) : null,
+    };
   },
 };

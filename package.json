@@ -1,6 +1,6 @@
 {
   "name": "gladys-mijndomein-energie",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Mijndomein Energie dynamic contract prices (electricity and gas) for Gladys Assistant.",
   "type": "module",

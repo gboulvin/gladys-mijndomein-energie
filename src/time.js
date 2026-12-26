@@ -49,11 +49,21 @@ export function localMidnight(instant, dayOffset = 0) {
   return new Date(utcGuess - offsetAt(new Date(first)));
 }
 
+// One formatter per language, built once: each Intl.DateTimeFormat holds
+// native ICU memory the garbage collector does not see, so one per widget
+// render would grow the container's memory until it is killed.
+const timeFormats = new Map();
+
 /** `HH:MM` of an instant in Amsterdam, in the user's language. */
 export function formatTime(instant, language = 'en') {
-  return new Intl.DateTimeFormat(language, {
-    timeZone: TIMEZONE,
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(instant);
+  let format = timeFormats.get(language);
+  if (!format) {
+    format = new Intl.DateTimeFormat(language, {
+      timeZone: TIMEZONE,
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    timeFormats.set(language, format);
+  }
+  return format.format(instant);
 }
